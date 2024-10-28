@@ -1,8 +1,32 @@
-# Симуляция робота и склада в Gazebo
+# Симуляция робота и склада в Gazebo с RMF:
 
-## Установка ROS2 с зависимостями
+## Установка ROS2 с зависимостями:
 
-Следуйте инструкциям, чтобы установить ROS2 с необходимыми зависимостями, как указано в [install.txt](https://github.com/robosharing/warehouse_bot/blob/main/install.txt).
+Следуйте инструкциям для установки ROS2 с необходимыми зависимостями, как указано в [install.txt](https://github.com/robosharing/warehouse_bot/blob/main/install.txt).
+
+#### Установка RMF:
+
+```bash
+sudo apt update && sudo apt install \
+  python3-pip \
+  curl \
+  python3-colcon-mixin \
+  ros-dev-tools \
+  -y
+
+sudo sh -c 'echo "deb http://packages.osrfoundation.org/gazebo/ubuntu-stable `lsb_release -cs` main" > /etc/apt/sources.list.d/gazebo-stable.list'
+wget https://packages.osrfoundation.org/gazebo.key -O - | sudo apt-key add -
+
+python3 -m pip install flask-socketio fastapi uvicorn datamodel_code_generator
+
+sudo rosdep init # run if first time using rosdep.
+rosdep update
+
+colcon mixin add default https://raw.githubusercontent.com/colcon/colcon-mixin-repository/master/index.yaml
+colcon mixin update default
+
+sudo apt update && sudo apt install ros-humble-rmf-dev
+```
 
 #### Создание рабочего пространства:
 
@@ -18,7 +42,7 @@ source /opt/ros/humble/setup.bash && source install/local_setup.bash
 rosdep update && rosdep install --from-paths src --ignore-src -r -y
 ```
 
-#### Настройка окружения
+#### Настройка окружения:
 
 ```bash
 cd ~/ware_ws/
@@ -39,7 +63,7 @@ cd ware_ws/src/rmf-web
 pnpm install
 ```
 
-##### Перезагрузка компьютера после выполнения вышеуказанных команд
+##### Перезагрузите компьютер после выполнения вышеуказанных команд.
 
 #### Если CMake все еще не находит CycloneDDS, попробуйте явно указать путь в переменной CycloneDDS_DIR:
 
@@ -70,9 +94,68 @@ ros2 launch warehouse_bot launch_sim.launch.py
 ros2 launch warehouse_bot localization_launch.py
 ```
 
-## ЗАПУСК С ДОКЕРА
+## Запуск множества роботов с RMF и Nav2:
+#### Настройка точек спавна в RMF:
 
-### билд докера:
+```bash
+traffic-editor
+
+Путь к карте:
+~/ware_ws/src/rmf/rmf_sim/map/ware.building.yaml
+```
+
+#### Обновление координат спавна из RMF и запуск множества роботов с Nav2 и RMF:
+
+```bash
+ros2 launch multi_robots_rmf_nav2 sim.launch.py 
+ros2 launch rmf_sim warehouse_sim.launch.xml headless:=false
+```
+
+#### Управление конкретным роботом:
+
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r /cmd_vel:=/<robot_name>/cmd_vel
+```
+
+#### Отправка цели для RMF:
+
+```bash
+ros2 run rmf_demos_tasks dispatch_go_to_place -F v1 -R robot1 -p r1 --use_sim_time
+```
+
+    -F — имя флота.
+    -R — имя робота.
+    -p — конечная цель.
+
+## Запуск RMF в веб-интерфейсе:
+#### Запуск веб-интерфейса RMF:
+
+```bash
+cd ware_ws/src/rmf-web/packages/dashboard
+pnpm start
+```
+
+#### Запуск роботов:
+
+```bash
+ros2 launch multi_robots_rmf_nav2 sim.launch.py
+ros2 launch rmf_sim warehouse_sim.launch.xml server_uri:="ws://localhost:8000/_internal"
+```
+
+#### Доступ к веб-интерфейсу:
+
+#### Откройте браузер и перейдите по адресу: http://localhost:3000/robots
+
+#### Примечание: Задача отправки целей через веб-интерфейс RMF в разработке, поэтому цели можно отправлять через ноду:
+
+```bash
+ros2 run rmf_demos_tasks dispatch_go_to_place -F v1 -R robot1 -p r1 --use_sim_time
+```
+
+
+## ЗАПУСК С Docker:
+
+### Билд Docker:
 
 ```bash
 mkdir -p ware_ws/src && cd $_
@@ -81,7 +164,7 @@ docker build -t ware_sim .
 ```
 
 
-### запуск докера
+### Запуск: 
 ```bash
 xhost +local:docker
 docker run -it \
@@ -93,13 +176,13 @@ docker run -it \
     ware_sim /bin/bash
 ```
 
-### внутри не забываем 
+### Внутри: 
 ```bash
 source /opt/ros/humble/setup.bash
 source /ware_ws/install/local_setup.bash
 ```
 
-### запускам теми же командами например
+### Пример запуска роботов:
 ```bash
 запуск роботов
 
@@ -109,3 +192,12 @@ docker run -it \
     --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw" \
     --net=host \
     ware_sim /bin/bash -c -c "source /opt/ros/humble/setup.bash && source /ware_ws/install/local_setup.bash && export GAZEBO_MODEL_PATH=$GAZEBO_MODEL_PATH:/ware_ws/src/multi_robots_rmf_nav2/models && export CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH:/usr/local/lib/cmake/CycloneDDS && ros2 launch multi_robots_rmf_nav2 sim.launch.py"
+
+Пример запуска Fleet Adapter + RViz:
+
+docker run -it \
+    --env="DISPLAY" \
+    --env="QT_X11_NO_MITSHM=1" \
+    --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw" \
+    --net=host \
+    ware_sim /bin/bash -c -c "source /opt/ros/humble/setup.bash && source /ware_ws/install/local_setup.bash && export GAZEBO_MODEL_PATH=$GAZEBO_MODEL_PATH:/ware_ws/src/multi_robots_rmf_nav2/models && export CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH:/usr/local/lib/cmake/CycloneDDS && ros2 launch rmf_sim warehouse_sim.launch.xml headless:=false"
